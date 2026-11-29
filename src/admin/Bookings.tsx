@@ -297,8 +297,29 @@ function CreateDialog({ kind, defaultDate, onClose, onSaved }: { kind: 'walk_in'
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [paidVia, setPaidVia] = useState('');
+  const [voucher, setVoucher] = useState('');
+  const [applied, setApplied] = useState<{ code: string; price: number; discount: number; total: number } | null>(null);
+  const [voucherMsg, setVoucherMsg] = useState<string | null>(null);
+  const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // the discount depends on the court and time: check the code again when they change
+  useEffect(() => { setApplied(null); }, [selected, startAt, endAt]);
+
+  const applyVoucher = async () => {
+    setVoucherMsg(null);
+    const s = fromLocalInput(startAt);
+    const en = fromLocalInput(endAt);
+    if (selected.length !== 1 || !startAt || !endAt || en <= s) return setVoucherMsg('Choose the court and the time first.');
+    setChecking(true);
+    const { data, error: err } = await supabase.rpc('admin_check_voucher', {
+      p_code: voucher, p_court_id: selected[0], p_starts_at: new Date(s).toISOString(), p_ends_at: new Date(en).toISOString(),
+    });
+    setChecking(false);
+    if (err) { setApplied(null); return setVoucherMsg(toAppError(err).message); }
+    const v = data as { code: string; price: number; discount: number; total: number };
+    setApplied({ code: v.code, price: Number(v.price), discount: Number(v.discount), total: Number(v.total) });
+  };
 
   const toggle = (id: number) => setSelected((list) => (kind === 'walk_in' ? [id] : list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   const selectSport = (s: Sport) => setSelected(active.filter((c) => c.sport === s).map((c) => c.id));
@@ -313,11 +334,13 @@ function CreateDialog({ kind, defaultDate, onClose, onSaved }: { kind: 'walk_in'
     if (en <= s) return setError('The end must be after the start.');
     if (kind === 'walk_in' && !name.trim()) return setError("Enter the customer's name.");
     if (kind === 'walk_in' && !paidVia) return setError('Choose whether the customer has paid.');
+    if (kind === 'walk_in' && voucher.trim() && !applied) return setError('Tap Apply to check the voucher code, or clear it.');
     setBusy(true);
     const { error: err } = await supabase.rpc('admin_create_reservations', {
       p_court_ids: selected, p_starts_at: new Date(s).toISOString(), p_ends_at: new Date(en).toISOString(), p_kind: kind,
       p_customer_name: name || null, p_customer_phone: phone || null, p_note: note || null,
       ...(kind === 'walk_in' && paidVia !== 'later' ? { p_paid_via: paidVia } : {}),
+      ...(kind === 'walk_in' && applied ? { p_voucher: applied.code } : {}),
     });
     setBusy(false);
     if (err) return setError(toAppError(err).message);
@@ -368,6 +391,24 @@ function CreateDialog({ kind, defaultDate, onClose, onSaved }: { kind: 'walk_in'
               <option value="later">Not paid yet (collect later)</option>
             </select>
           </Field>
+        )}
+        {kind === 'walk_in' && (
+          <div className="voucher-box">
+            <label className="field-label" htmlFor="walkin-voucher">Discount voucher (optional)</label>
+            <div className="voucher-row">
+              <input id="walkin-voucher" type="text" value={voucher} maxLength={24} autoCapitalize="characters" autoComplete="off" spellCheck={false} placeholder="e.g. YPJ-AB12CD"
+                onChange={(e) => { setVoucher(e.target.value); setApplied(null); setVoucherMsg(null); }} readOnly={!!applied} />
+              {applied
+                ? <button type="button" className="btn btn-sm btn-ghost" onClick={() => { setApplied(null); setVoucher(''); }}>Remove</button>
+                : <button type="button" className="btn btn-sm btn-outline" onClick={() => void applyVoucher()} disabled={checking || !voucher.trim()}>{checking ? 'Checking…' : 'Apply'}</button>}
+            </div>
+            {applied && (
+              <p className="small ok-text">
+                <Icon name="check" size={15} /> {applied.code}: {fmtMoney(applied.discount, settings.currency)} off. Court fee {fmtMoney(applied.price, settings.currency)} → <strong>{fmtMoney(applied.total, settings.currency)} to pay</strong>
+              </p>
+            )}
+            {voucherMsg && <p className="small warn-text">{voucherMsg}</p>}
+          </div>
         )}
         <Field label={kind === 'walk_in' ? 'Note (optional)' : 'Reason (maintenance, event, closure…)'}>
           <input type="text" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} />
