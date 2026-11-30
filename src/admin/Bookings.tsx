@@ -2,9 +2,7 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react
 import { Confirm, Empty, Field, Icon, Modal, Notice, Pager, Spinner, useToast } from '../components/ui';
 import { useLocation } from '../lib/router';
 import { supabase, toAppError } from '../lib/supabase';
-import {
-  DAY_MS, fmtDateLong, fmtDateTime, fmtDuration, fmtMoney, fmtRange, fromLocalInput, toLocalInput, toUtcMs, todayYmd,
-} from '../lib/time';
+import { DAY_MS, fmtDateLong, fmtDateShort, fmtDateTime, fmtDuration, fmtMoney, fmtRange, fromLocalInput, todayYmd, toLocalInput, toUtcMs } from '../lib/time';
 import { SPORTS, SPORT_LABEL, type Reservation, type ReservationKind, type Sport } from '../lib/types';
 import { useSite } from '../state/site';
 import { ExtendDialog, ExtensionsPanel } from './Extend';
@@ -306,6 +304,9 @@ function CreateDialog({ kind, defaultDate, onClose, onSaved }: { kind: 'walk_in'
   // the discount depends on the court and time: check the code again when they change
   useEffect(() => { setApplied(null); }, [selected, startAt, endAt]);
 
+  // a walk-in that staff forgot to record: the time is already over
+  const isPast = kind === 'walk_in' && !!endAt && fromLocalInput(endAt) <= Date.now();
+
   const applyVoucher = async () => {
     setVoucherMsg(null);
     const s = fromLocalInput(startAt);
@@ -344,7 +345,7 @@ function CreateDialog({ kind, defaultDate, onClose, onSaved }: { kind: 'walk_in'
     });
     setBusy(false);
     if (err) return setError(toAppError(err).message);
-    toast(kind === 'walk_in' ? (paidVia === 'later' ? 'Walk-in saved. Payment is on the to-collect list.' : 'Walk-in saved and payment recorded.') : `Blocked ${selected.length} court${selected.length > 1 ? 's' : ''}.`);
+    toast(kind === 'walk_in' && isPast ? `Late walk-in recorded. It is in the sales report for ${fmtDateShort(new Date(fromLocalInput(startAt)).toISOString())} and under Done in Bookings.` : kind === 'walk_in' ? (paidVia === 'later' ? 'Walk-in saved. Payment is on the to-collect list.' : 'Walk-in saved and payment recorded.') : `Blocked ${selected.length} court${selected.length > 1 ? 's' : ''}.`);
     onSaved();
   };
 
@@ -382,6 +383,9 @@ function CreateDialog({ kind, defaultDate, onClose, onSaved }: { kind: 'walk_in'
             <Field label="Customer name"><input type="text" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required /></Field>
             <Field label="Contact number (optional)"><input type="tel" value={phone} onChange={(e) => setPhone(e.target.value)} maxLength={20} /></Field>
           </div>
+        )}
+        {isPast && (
+          <Notice kind="info">This time has already passed. It will be saved as a <strong>late record</strong>: counted in the sales report on that date and marked "recorded late" in the activity log.</Notice>
         )}
         {kind === 'walk_in' && (
           <Field label="Payment">
