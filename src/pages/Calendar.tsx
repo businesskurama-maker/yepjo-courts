@@ -62,7 +62,7 @@ export default function Calendar() {
     for (let d = today; d <= lastDay; d = ymdAdd(d, 1)) {
       map.set(d, sportCourts.map((c) => ({
         courtId: c.id,
-        slots: closureFor(closures, c.id, d) ? [] : buildSlots(courtWindow(hours, c.id, d), slotMin, busy.concat(hourBlocksAsBusy(closures, hours, [c.id], d, 0)), c.id, now),
+        slots: closureFor(closures, c.id, d) ? [] : buildSlots(courtWindow(hours, c.id, d), slotMin, busy.concat(hourBlocksAsBusy(closures, hours, [c.id], d, 0)), c.id, now - (settings.late_booking_minutes ?? 0) * 60_000),
       })));
     }
     return map;

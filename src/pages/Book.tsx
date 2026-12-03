@@ -30,7 +30,7 @@ function readPending(): Pending | null {
     if (!raw) return null;
     const p = JSON.parse(raw) as Pending;
     const valid = SPORTS.includes(p.sport) && /^\d{4}-\d{2}-\d{2}$/.test(p.date)
-      && Number.isFinite(p.courtId) && Number.isFinite(p.start) && Number.isFinite(p.minutes) && p.start > Date.now();
+      && Number.isFinite(p.courtId) && Number.isFinite(p.start) && Number.isFinite(p.minutes) && p.start > Date.now() - 55 * 60_000;
     return valid ? p : null;
   } catch {
     return null;
@@ -62,7 +62,9 @@ export default function Book() {
   // Deep link from the availability calendar: ?sport&date&court&start → straight to the time step.
   const qsDate = /^\d{4}-\d{2}-\d{2}$/.test(query.get('date') ?? '') ? query.get('date') : null;
   const qsCourt = Number(query.get('court')) || null;
-  const qsStart = Number(query.get('start')) > Date.now() ? Number(query.get('start')) : null;
+  // a slot that has just started can still be booked for a few minutes (Settings → Booking rules)
+  const graceMs = (settings.late_booking_minutes ?? 0) * 60_000;
+  const qsStart = Number(query.get('start')) > Date.now() - graceMs ? Number(query.get('start')) : null;
   const deep = !restored && qsSport && qsDate && qsCourt ? { date: qsDate, court: qsCourt, start: qsStart } : null;
   const [sport, setSport] = useState<Sport | null>(restored?.sport ?? qsSport);
   const [date, setDate] = useState<string | null>(restored?.date ?? deep?.date ?? null);
@@ -111,7 +113,7 @@ export default function Book() {
     const yesterday = ymdAdd(today, -1);
     const lateSession = sportCourts.some((c) => {
       const w = courtWindow(hours, c.id, yesterday);
-      return w !== null && w.end - slotMs > now;
+      return w !== null && w.end - slotMs > now - graceMs;
     });
     if (lateSession) list.push(yesterday);
     for (let d = today; d <= lastDay; d = ymdAdd(d, 1)) list.push(d);
@@ -148,7 +150,7 @@ export default function Book() {
   const slotsFor = useCallback(
     (id: number): Slot[] =>
       date && availReady && !closureFor(closures, id, date)
-        ? buildSlots(courtWindow(hours, id, date), slotMin, avail!.busy.concat(hourBlocksAsBusy(closures, hours, [id], date, 0)), id, now)
+        ? buildSlots(courtWindow(hours, id, date), slotMin, avail!.busy.concat(hourBlocksAsBusy(closures, hours, [id], date, 0)), id, now - graceMs)
         : [],
     [date, availReady, avail, hours, slotMin, now, closures],
   );
@@ -387,7 +389,7 @@ export default function Book() {
         className={`slot slot-range slot-${s.state}${selected ? ' is-selected' : ''}${first ? ' is-first' : ''}${last ? ' is-last' : ''}`}
         disabled={s.state !== 'available'} aria-pressed={selected} aria-label={label} onClick={() => pickSlot(i)}>
         <span>{fmtTime(s.start)} – {fmtTime(s.end)}</span>
-        <small>{s.state === 'available' ? slotPrice(s.start) : s.state === 'past' ? 'Past' : s.state === 'booked' ? 'Booked' : 'Blocked'}</small>
+        <small>{s.state === 'available' ? (s.start <= now ? `Started · ${slotPrice(s.start)}` : slotPrice(s.start)) : s.state === 'past' ? 'Past' : s.state === 'booked' ? 'Booked' : 'Blocked'}</small>
       </button>
     );
   };

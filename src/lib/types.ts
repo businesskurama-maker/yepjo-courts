@@ -14,6 +14,8 @@ export interface Settings {
   slot_minutes: number;
   min_slots: number;
   max_slots: number;
+  /** A slot that already started can still be booked for this many minutes (0 = off). */
+  late_booking_minutes?: number;
   max_active_bookings: number;
   allow_cancellation: boolean;
   cancel_cutoff_hours: number;

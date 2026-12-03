@@ -190,6 +190,9 @@ export default function SettingsPage() {
               <Field label="Longest booking (slots)" hint={`= ${fmtDuration(form.max_slots * form.slot_minutes)}`}>
                 <input type="number" min={1} max={24} value={form.max_slots} onChange={(e) => set('max_slots', num(e.target.value, 1, 24))} />
               </Field>
+              <Field label="Late booking allowed (minutes)" hint="A time slot can still be booked this long after it started. 0 = not allowed.">
+                <input type="number" min={0} max={55} step={5} value={form.late_booking_minutes ?? 0} onChange={(e) => set('late_booking_minutes', num(e.target.value, 0, 55))} />
+              </Field>
             </div>
             <p className="muted small">Customers can always book from today through one calendar month ahead (Philippine time). Operating hours and rates are set per court under Courts.</p>
           </div>

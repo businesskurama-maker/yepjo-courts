@@ -15,6 +15,7 @@ export const DEFAULT_SETTINGS: Settings = {
   slot_minutes: 60,
   min_slots: 1,
   max_slots: 12,
+  late_booking_minutes: 0,
   max_active_bookings: 6,
   allow_cancellation: true,
   cancel_cutoff_hours: 6,
